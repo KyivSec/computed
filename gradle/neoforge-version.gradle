@@ -1,0 +1,100 @@
+apply plugin: 'java'
+apply plugin: 'net.neoforged.moddev'
+
+def requiredProps = ['minecraft_version', 'minecraft_version_range', 'neo_version',
+                     'neo_version_range', 'loader_version_range', 'java_version']
+requiredProps.each { if (!project.hasProperty(it)) throw new GradleException("Missing '${it}' in ${project.projectDir}/gradle.properties") }
+
+version = "${minecraft_version}-${mod_version}"
+base { archivesName = mod_id }
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(java_version as int)
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = java_version as int
+}
+
+neoForge {
+    version = neo_version
+
+    runs {
+        client {
+            client()
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+        server {
+            server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+        data {
+            data()
+            programArguments.addAll '--mod', mod_id, '--all',
+                    '--output', file('src/generated/resources').absolutePath,
+                    '--existing', file('src/main/resources').absolutePath
+        }
+        configureEach {
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.DEBUG
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+sourceSets.main {
+    java.srcDir rootProject.file('common/src/main/java')
+    resources.srcDir rootProject.file('common/src/main/resources')
+    resources.srcDir 'src/generated/resources'
+}
+
+def generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    def replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            neo_version_range      : neo_version_range,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+            mod_authors            : mod_authors,
+            mod_description        : mod_description
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from 'src/main/templates'
+    into layout.buildDirectory.dir('generated/sources/modMetadata')
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+repositories { mavenCentral() }
+
+def skijaVersion = project.property('skija_version')
+
+dependencies {
+    ['skija-shared', 'skija-windows-x64', 'skija-linux-x64', 'skija-macos-x64', 'skija-macos-arm64'].each { artifact ->
+        implementation "io.github.humbleui:${artifact}:${skijaVersion}"
+        additionalRuntimeClasspath "io.github.humbleui:${artifact}:${skijaVersion}"
+        jarJar("io.github.humbleui:${artifact}") {
+            version { strictly "[${skijaVersion},)"; prefer skijaVersion }
+        }
+    }
+
+    def typesVersion = '0.2.0'
+    implementation "io.github.humbleui:types:${typesVersion}"
+    additionalRuntimeClasspath "io.github.humbleui:types:${typesVersion}"
+    jarJar("io.github.humbleui:types") {
+        version { strictly "[${typesVersion},)"; prefer typesVersion }
+    }
+}

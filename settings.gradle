@@ -1,0 +1,21 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+        maven { url = 'https://maven.neoforged.net/releases' }
+    }
+}
+
+plugins {
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '0.9.0'
+}
+
+rootProject.name = 'computed'
+
+def enabled = (settings.providers.gradleProperty('enabled_versions').getOrElse('')).split(',')*.trim().findAll { it }
+file('versions').listFiles()?.sort()?.each { dir ->
+    if (dir.isDirectory() && new File(dir, 'build.gradle').exists() && (enabled.isEmpty() || enabled.contains(dir.name))) {
+        include "mc${dir.name}"
+        project(":mc${dir.name}").projectDir = dir
+    }
+}
